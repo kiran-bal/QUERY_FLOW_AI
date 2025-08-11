@@ -1,0 +1,17 @@
+{
+  "default_model": "ollama:qwen2.5:1.5b",
+  "cloud_models": [
+    { "id": "openai:gpt-4o-mini", "label": "OpenAI: gpt-4o-mini" },
+    { "id": "anthropic:claude-3-5-sonnet-latest", "label": "Anthropic: Claude 3.5 Sonnet" },
+    { "id": "mistral:mistral-small-latest", "label": "Mistral: mistral-small" }
+  ],
+  "local_models": [
+    { "id": "ollama:qwen2.5:1.5b", "label": "Ollama: Qwen2.5 1.5B" },
+    { "id": "ollama:llama3", "label": "Ollama: Llama 3" },
+    { "id": "lmstudio:Qwen2.5-7B-Instruct", "label": "LM Studio: Qwen2.5-7B-Instruct" },
+    { "id": "local:echo", "label": "Local Echo (demo)" }
+  ]
+}
+
+
+

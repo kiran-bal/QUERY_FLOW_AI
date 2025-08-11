@@ -1,0 +1,23 @@
+version: '3.9'
+services:
+  server:
+    build: ./server
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - MISTRAL_API_KEY=${MISTRAL_API_KEY}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - LMSTUDIO_BASE_URL=${LMSTUDIO_BASE_URL:-http://host.docker.internal:1234/v1}
+    ports:
+      - "8000:8000"
+  client:
+    build: ./client
+    environment:
+      - NEXT_PUBLIC_SERVER_URL=http://server:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - server
+
+
+
