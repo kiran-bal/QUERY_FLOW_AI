@@ -1,0 +1,28 @@
+{"id": 1, "question": "How many days do I have to return an item?", "relevant": ["returns_policy"], "answer_keywords": ["30 days"]}
+{"id": 2, "question": "How long until a refund shows up?", "relevant": ["returns_policy"], "answer_keywords": ["5 business days"]}
+{"id": 3, "question": "Can I return a gift card?", "relevant": ["returns_policy"], "answer_keywords": ["not eligible"]}
+{"id": 4, "question": "Is there a fee for sending something back?", "relevant": ["returns_policy"], "answer_keywords": ["99"]}
+{"id": 5, "question": "When is standard delivery free?", "relevant": ["shipping"], "answer_keywords": ["999"]}
+{"id": 6, "question": "What's the cutoff for next-day shipping?", "relevant": ["shipping"], "answer_keywords": ["2 pm"]}
+{"id": 7, "question": "Which cities have same-day delivery?", "relevant": ["shipping"], "answer_keywords": ["Kochi"]}
+{"id": 8, "question": "Do you ship big lithium batteries by air?", "relevant": ["shipping"], "answer_keywords": ["ground"]}
+{"id": 9, "question": "My parcel says delivered but I don't have it", "relevant": ["shipping"], "answer_keywords": ["24 hours"]}
+{"id": 10, "question": "How long is the warranty on electronics?", "relevant": ["warranty"], "answer_keywords": ["12 month"]}
+{"id": 11, "question": "What does WR-2210 cover?", "relevant": ["warranty"], "answer_keywords": ["24 months"]}
+{"id": 12, "question": "Does the guarantee cover dropping my phone in water?", "relevant": ["warranty"], "answer_keywords": ["not"]}
+{"id": 13, "question": "How long does a warranty repair take?", "relevant": ["warranty"], "answer_keywords": ["7 to 10"]}
+{"id": 14, "question": "Is cash on delivery allowed for a ₹15,000 order?", "relevant": ["payments"], "answer_keywords": ["10,000"]}
+{"id": 15, "question": "What instalment options do you offer?", "relevant": ["payments"], "answer_keywords": ["EMI"]}
+{"id": 16, "question": "Can I add my company GST number after ordering?", "relevant": ["payments"], "answer_keywords": ["cannot"]}
+{"id": 17, "question": "How often does the stock count refresh?", "relevant": ["inventory_faq"], "answer_keywords": ["15 minutes"]}
+{"id": 18, "question": "What does low stock mean?", "relevant": ["inventory_faq"], "answer_keywords": ["fewer than 5"]}
+{"id": 19, "question": "Is there a discount for buying 100 of the same item?", "relevant": ["inventory_faq"], "answer_keywords": ["7 percent"]}
+{"id": 20, "question": "What are the inventory categories?", "relevant": ["inventory_faq"], "answer_keywords": ["electronics"]}
+{"id": 21, "question": "Minimum password length?", "relevant": ["account_security"], "answer_keywords": ["12"]}
+{"id": 22, "question": "Who has to turn on 2FA?", "relevant": ["account_security"], "answer_keywords": ["admin"]}
+{"id": 23, "question": "How long before I'm logged out automatically?", "relevant": ["account_security"], "answer_keywords": ["24 hours"]}
+{"id": 24, "question": "Someone else logged into my account, what now?", "relevant": ["account_security"], "answer_keywords": ["reset"]}
+{"id": 25, "question": "I paid by UPI, can I still get a refund and how long does the courier take to bring a replacement?", "relevant": ["returns_policy", "shipping"], "answer_keywords": ["original payment method"]}
+{"id": 26, "question": "What is the capital of Mongolia?", "relevant": [], "answer_keywords": []}
+{"id": 27, "question": "Write me a haiku about autumn", "relevant": [], "answer_keywords": []}
+{"id": 28, "question": "extended cover for headphones", "relevant": ["warranty"], "answer_keywords": ["WR-1105"]}

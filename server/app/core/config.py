@@ -1,14 +1,14 @@
-from functools import lru_cache
-from pydantic_settings import BaseSettings
-from pydantic import Field
-from typing import List
 import json
+from functools import lru_cache
 from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
     # CORS
-    cors_allow_origins: List[str] = Field(
+    cors_allow_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:3000",
             "http://127.0.0.1:3000",
@@ -29,11 +29,11 @@ class Settings(BaseSettings):
     config_dir: str = str(Path(__file__).resolve().parents[2] / "config")
     config_file: str = "config.json"
     default_model: str = "ollama:qwen2.5:1.5b"
-    cloud_models: List[dict] = Field(default_factory=list)
-    local_models: List[dict] = Field(default_factory=list)
+    cloud_models: list[dict] = Field(default_factory=list)
+    local_models: list[dict] = Field(default_factory=list)
     
     @property
-    def models(self) -> List[dict]:
+    def models(self) -> list[dict]:
         """Get all available models (local + cloud)"""
         return self.local_models + self.cloud_models
 

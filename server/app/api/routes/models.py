@@ -1,7 +1,7 @@
 import httpx
 from fastapi import APIRouter, HTTPException
-from app.core.config import get_settings
 
+from app.core.config import get_settings
 
 router = APIRouter(prefix="/models", tags=["models"])
 
@@ -51,6 +51,6 @@ async def get_ollama_models():
             else:
                 raise HTTPException(status_code=500, detail="Failed to fetch Ollama models")
     except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Ollama service not available: {str(e)}")
+        raise HTTPException(status_code=503, detail=f"Ollama service not available: {str(e)}") from e
 
 

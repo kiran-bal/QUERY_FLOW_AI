@@ -1,6 +1,7 @@
+import os
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-import os
 
 # Create database directory if it doesn't exist
 os.makedirs("data", exist_ok=True)

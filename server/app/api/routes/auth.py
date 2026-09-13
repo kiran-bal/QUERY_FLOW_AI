@@ -1,9 +1,11 @@
-from fastapi import APIRouter, HTTPException, Depends
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel
-import jwt
+import os
+import secrets
 import time
-from typing import Optional
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel
 
 router = APIRouter()
 security = HTTPBearer()
@@ -11,9 +13,14 @@ security = HTTPBearer()
 # Simple in-memory session store (in production, use Redis or database)
 sessions = {}
 
-# JWT secret (in production, use environment variable)
-JWT_SECRET = "queryflow-secret-key"
+# Signing key: set QUERYFLOW_JWT_SECRET in production. The random fallback keeps
+# a dev instance working but invalidates every token on restart.
+JWT_SECRET = os.getenv("QUERYFLOW_JWT_SECRET") or secrets.token_hex(32)
 JWT_ALGORITHM = "HS256"
+
+# Single-user demo login. Override both in the environment before exposing the API.
+DEMO_USERNAME = os.getenv("QUERYFLOW_USERNAME", "kiran")
+DEMO_PASSWORD = os.getenv("QUERYFLOW_PASSWORD", "jarvis")
 
 class LoginRequest(BaseModel):
     username: str
@@ -34,7 +41,7 @@ def create_token(username: str) -> str:
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
-def verify_token(token: str) -> Optional[str]:
+def verify_token(token: str) -> str | None:
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         return payload.get("username")
@@ -51,7 +58,9 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
 
 @router.post("/login", response_model=LoginResponse)
 async def login(request: LoginRequest):
-    if request.username == "kiran" and request.password == "jarvis":
+    if secrets.compare_digest(request.username, DEMO_USERNAME) and secrets.compare_digest(
+        request.password, DEMO_PASSWORD
+    ):
         token = create_token(request.username)
         sessions[token] = request.username
         return LoginResponse(token=token, username=request.username)

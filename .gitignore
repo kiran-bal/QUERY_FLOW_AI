@@ -318,3 +318,11 @@ secrets/
 uploads/
 temp/
 tmp/
+
+# local
+.venv/
+server/.venv/
+server/eval_out.txt
+*.db
+.ruff_cache/
+.pytest_cache/

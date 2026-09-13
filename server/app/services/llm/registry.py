@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-from typing import Dict, List
 from app.core.config import get_settings
-
+from app.services.llm.anthropic_client import AnthropicClient
 from app.services.llm.base import LLMClient
 from app.services.llm.echo_client import EchoClient
-from app.services.llm.openai_client import OpenAIClient
-from app.services.llm.ollama_client import OllamaClient
 from app.services.llm.lmstudio_client import LMStudioClient
-from app.services.llm.anthropic_client import AnthropicClient
 from app.services.llm.mistral_client import MistralClient
+from app.services.llm.ollama_client import OllamaClient
+from app.services.llm.openai_client import OpenAIClient
 
 
 class LLMRegistry:
     def __init__(self) -> None:
-        self._clients: Dict[str, LLMClient] = {
+        self._clients: dict[str, LLMClient] = {
             "local:echo": EchoClient(),
         }
 
@@ -32,7 +30,7 @@ class LLMRegistry:
         # default fallback
         return self._clients.get("local:echo", EchoClient())
 
-    def available_models(self) -> List[dict]:
+    def available_models(self) -> list[dict]:
         settings = get_settings()
         combined = []
         if settings.local_models:

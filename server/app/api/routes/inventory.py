@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from typing import List, Optional
-from pydantic import BaseModel, field_validator
 from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, field_validator
+from sqlalchemy.orm import Session
 
 from app.database.database import get_db
 from app.database.models import InventoryItem
@@ -12,30 +12,30 @@ router = APIRouter(prefix="/inventory", tags=["inventory"])
 # Pydantic models for request/response
 class InventoryItemCreate(BaseModel):
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     price: float
     quantity: int
-    category: Optional[str] = None
-    sku: Optional[str] = None
+    category: str | None = None
+    sku: str | None = None
 
 class InventoryItemUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
-    price: Optional[float] = None
-    quantity: Optional[int] = None
-    category: Optional[str] = None
-    sku: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
+    price: float | None = None
+    quantity: int | None = None
+    category: str | None = None
+    sku: str | None = None
 
 class InventoryItemResponse(BaseModel):
     id: int
     name: str
-    description: Optional[str] = None
+    description: str | None = None
     price: float
     quantity: int
-    category: Optional[str] = None
-    sku: Optional[str] = None
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
+    category: str | None = None
+    sku: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
 
     @field_validator('created_at', 'updated_at', mode='before')
     @classmethod
@@ -49,7 +49,7 @@ class InventoryItemResponse(BaseModel):
     class Config:
         from_attributes = True
 
-@router.get("/", response_model=List[InventoryItemResponse])
+@router.get("/", response_model=list[InventoryItemResponse])
 def get_inventory_items(db: Session = Depends(get_db)):
     """Get all inventory items"""
     items = db.query(InventoryItem).all()

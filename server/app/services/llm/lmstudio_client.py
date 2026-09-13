@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from typing import AsyncIterator, List, Dict
+from collections.abc import AsyncIterator
+
 import httpx
 
 from app.services.llm.base import LLMClient
@@ -11,7 +12,7 @@ class LMStudioClient(LLMClient):
     def __init__(self, base_url: str | None = None) -> None:
         self.base_url = base_url or os.getenv("LMSTUDIO_BASE_URL", "http://localhost:1234/v1")
 
-    async def astream(self, *, messages: List[Dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
+    async def astream(self, *, messages: list[dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
         async with httpx.AsyncClient(timeout=60.0) as client:
             url = f"{self.base_url}/chat/completions"
             data = {

@@ -1,4 +1,5 @@
-from typing import List, Literal, Optional
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -10,14 +11,14 @@ class Message(BaseModel):
 class RAGConfig(BaseModel):
     enabled: bool = True
     top_k: int = 5
-    source_ids: List[str] = Field(default_factory=list)
+    source_ids: list[str] = Field(default_factory=list)
 
 
 class ChatRequest(BaseModel):
-    messages: List[Message]
+    messages: list[Message]
     model: str = "ollama:qwen2.5:1.5b"
     temperature: float = 0.2
-    agent_prompt: Optional[str] = None
+    agent_prompt: str | None = None
     rag: RAGConfig = Field(default_factory=RAGConfig)
     rag_only: bool = False
 

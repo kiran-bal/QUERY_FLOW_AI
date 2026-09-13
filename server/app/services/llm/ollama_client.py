@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from typing import AsyncIterator, List, Dict
+from collections.abc import AsyncIterator
+
 import httpx
 
 from app.services.llm.base import LLMClient
@@ -11,7 +12,7 @@ class OllamaClient(LLMClient):
     def __init__(self, base_url: str | None = None) -> None:
         self.base_url = base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 
-    async def astream(self, *, messages: List[Dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
+    async def astream(self, *, messages: list[dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
         # Extract model name by removing 'ollama:' prefix if present
         model_name = model.replace("ollama:", "") if model.startswith("ollama:") else model
         

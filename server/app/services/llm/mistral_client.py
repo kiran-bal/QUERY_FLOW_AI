@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import os
-from typing import AsyncIterator, List, Dict
-import httpx
 import json
+import os
+from collections.abc import AsyncIterator
+
+import httpx
 
 from app.services.llm.base import LLMClient
 
@@ -13,7 +14,7 @@ class MistralClient(LLMClient):
         self.api_key = api_key or os.getenv("MISTRAL_API_KEY")
         self.base_url = base_url
 
-    async def astream(self, *, messages: List[Dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
+    async def astream(self, *, messages: list[dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
         if not self.api_key:
             yield "[Mistral API key not set]"
             return

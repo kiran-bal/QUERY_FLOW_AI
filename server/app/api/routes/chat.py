@@ -1,18 +1,31 @@
-import asyncio
-import json
 import time
-from typing import AsyncGenerator, Dict
+from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
+from app.core.di import get_doc_store, get_inventory_indexer, get_llm_registry
+from app.rag.pipeline import run_retrieval
 from app.schemas.chat import ChatRequest
 from app.utils.sse import format_sse
-from app.core.di import get_llm_registry, get_doc_store
-from app.rag.pipeline import run_retrieval
-
 
 router = APIRouter(tags=["chat"])
+
+NO_CONTEXT_REPLY = "I don't know. Nothing in the connected sources or inventory matches that question."
+
+
+def build_context_block(contexts: list[dict], limit: int = 5) -> str:
+    """Numbered, titled snippets so the model can cite [1], [2] and the user can trace them."""
+    lines = [
+        "Answer using the numbered context below when it is relevant. "
+        "Cite the number in square brackets after any fact you take from it. "
+        "If the context does not contain the answer, say so instead of guessing.",
+        "",
+    ]
+    for i, c in enumerate(contexts[:limit], 1):
+        origin = c.get("source", "document")
+        lines.append(f"[{i}] ({origin}: {c.get('title', '')}) {c['snippet']}")
+    return "\n".join(lines) + "\n"
 
 
 @router.post("/chat")
@@ -20,13 +33,14 @@ async def chat_endpoint(request: Request, body: ChatRequest) -> StreamingRespons
     app = request.app
     llm_registry = get_llm_registry(app)
     doc_store = get_doc_store(app)
+    indexer = get_inventory_indexer(app)
 
     async def event_stream() -> AsyncGenerator[bytes, None]:
         t0 = time.perf_counter()
 
         # 1) Retrieval phase metrics
         yield format_sse({"type": "retrieval_start", "payload": {"started_at_ms": 0.0}})
-        retrieval = await run_retrieval(doc_store, body)
+        retrieval = await run_retrieval(doc_store, body, indexer=indexer)
         yield format_sse({
             "type": "retrieval_end",
             "payload": {
@@ -40,13 +54,9 @@ async def chat_endpoint(request: Request, body: ChatRequest) -> StreamingRespons
         yield format_sse({"type": "stream_start", "payload": {"started_at_ms": stream_start_ms}})
 
         # Build messages with injected context
-        system_prefix = (
-            (body.agent_prompt + "\n\n") if body.agent_prompt else ""
-        ) + (
-            "Use the following retrieved context when helpful.\n" if retrieval.contexts else ""
-        )
+        system_prefix = (body.agent_prompt + "\n\n") if body.agent_prompt else ""
         if retrieval.contexts:
-            system_prefix += "\n".join([f"- {c['snippet']}" for c in retrieval.contexts[:5]])
+            system_prefix += build_context_block(retrieval.contexts)
 
         messages = []
         if system_prefix:
@@ -55,13 +65,15 @@ async def chat_endpoint(request: Request, body: ChatRequest) -> StreamingRespons
 
         client = llm_registry.resolve(body.model)
 
-        allow_fallback = not body.rag_only
-        has_context = bool(retrieval.contexts)
+        has_context = retrieval.has_relevant_context
         # If RAG-only and no context, short-circuit
         if body.rag_only and not has_context:
-            yield format_sse({"type": "token", "payload": "I don't know"})
+            yield format_sse({"type": "token", "payload": NO_CONTEXT_REPLY})
             yield format_sse({"type": "stream_end", "payload": {}})
-            yield format_sse({"type": "metrics", "payload": {"retrieval": retrieval.metrics.model_dump(), "stream": {}, "final_processing_ms": 0.0}})
+            yield format_sse({
+                "type": "metrics",
+                "payload": {"retrieval": retrieval.metrics.model_dump(), "stream": {}, "final_processing_ms": 0.0},
+            })
             yield b"event: done\n\n"
             return
 

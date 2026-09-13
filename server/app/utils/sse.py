@@ -1,10 +1,10 @@
 import json
-from typing import Dict, Any
+from typing import Any
 
 
-def format_sse(data: Dict[str, Any]) -> bytes:
+def format_sse(data: dict[str, Any]) -> bytes:
     payload = json.dumps(data, ensure_ascii=False)
-    return f"data: {payload}\n\n".encode("utf-8")
+    return f"data: {payload}\n\n".encode()
 
 
 

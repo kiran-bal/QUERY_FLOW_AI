@@ -1,11 +1,11 @@
 import asyncio
-from typing import AsyncIterator, List, Dict
+from collections.abc import AsyncIterator
 
 from app.services.llm.base import LLMClient
 
 
 class EchoClient(LLMClient):
-    async def astream(self, *, messages: List[Dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
+    async def astream(self, *, messages: list[dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
         # Simple echo: streams back the last user message word by word
         text = "".join([m["content"] for m in messages if m["role"] == "user"])[-4000:]
         if not text:

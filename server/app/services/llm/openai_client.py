@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import os
-from typing import AsyncIterator, List, Dict
+from collections.abc import AsyncIterator
+
 import httpx
 
 from app.services.llm.base import LLMClient
@@ -12,7 +13,7 @@ class OpenAIClient(LLMClient):
         self.api_key = api_key or os.getenv("OPENAI_API_KEY")
         self.base_url = base_url
 
-    async def astream(self, *, messages: List[Dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
+    async def astream(self, *, messages: list[dict[str, str]], model: str, temperature: float = 0.2) -> AsyncIterator[str]:
         if not self.api_key:
             # Fallback to a helpful error message as a token stream
             yield "[OpenAI API key not set]"

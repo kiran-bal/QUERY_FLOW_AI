@@ -1,7 +1,8 @@
 import uuid
-from fastapi import APIRouter, Request
-from app.schemas.source import CreateSourceRequest
 
+from fastapi import APIRouter, Request
+
+from app.schemas.source import CreateSourceRequest
 
 router = APIRouter(prefix="/sources", tags=["sources"])
 

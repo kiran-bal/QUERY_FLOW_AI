@@ -1,241 +1,180 @@
-# QueryFlow
+# QueryFlow: streaming RAG chat with measured retrieval
 
-A modern chat application with AI-powered responses, inventory management, and knowledge base integration.
+A chat service that answers from your own documents and an inventory table, streams tokens over server-sent events, works with local (Ollama, LM Studio) or hosted (OpenAI, Anthropic, Mistral) models, and reports retrieval quality with an evaluation harness that runs in CI.
 
-## Features
+FastAPI backend, Next.js client, Docker Compose for both.
 
-- 🤖 **AI Chat Interface**: Chat with local (Ollama) or cloud (OpenAI) LLM models
-- 📚 **Knowledge Base Integration**: RAG (Retrieval-Augmented Generation) with document and inventory context
-- 📦 **Inventory Management**: Full CRUD operations for inventory items with search functionality
-- 🎨 **Modern UI**: Dark theme with responsive design and smooth animations
-- 🔐 **Authentication**: Simple login system with session management
-- ⚙️ **Configurable Agent**: Customizable system prompts for AI behavior
-- 💾 **Data Persistence**: SQLite database with automatic initialization
+## Why it exists
 
-## Media
+Most RAG demos paste whatever the vector store returns into the prompt and hope. QueryFlow is built around three questions a production RAG system has to answer:
 
-### Screenshots
-<!-- Add your screenshots here -->
-<!-- Example:
-![Login Screen](media/screenshots/login.png)
-![Chat Interface](media/screenshots/chat.png)
-![Inventory Management](media/screenshots/inventory.png)
-![Settings Page](media/screenshots/settings.png)
--->
+1. **Did we retrieve the right thing?** Hybrid BM25 + dense retrieval with reciprocal rank fusion, per-hit scores and ranks returned to the client, and an offline harness that reports recall@k and MRR.
+2. **Should we answer at all?** Every hit carries a `relevant` flag; when nothing relevant is found the assistant says so instead of improvising. The harness measures this abstention rate on deliberately unanswerable questions.
+3. **Is the answer grounded?** Retrieved context is numbered and the model is asked to cite it. An optional LLM-as-judge pass scores faithfulness.
 
-### Demo Video
-<!-- Add your demo video here -->
-<!-- Example:
-[![QueryFlow Demo](media/demo-video-thumbnail.png)](https://youtube.com/watch?v=your-video-id)
--->
+## Architecture
 
-## Tech Stack
-
-### Frontend
-- **Framework**: Next.js 14 (React)
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS
-- **State Management**: React Context + localStorage
-- **Markdown**: react-markdown with remark-gfm
-
-### Backend
-- **Framework**: FastAPI (Python)
-- **Server**: Uvicorn (ASGI)
-- **Database**: SQLite with SQLAlchemy ORM
-- **LLM Integration**: Ollama (local) + OpenAI (cloud)
-- **HTTP Client**: httpx for async requests
-
-## Project Structure
-
-```
-queryflow/
-├── client/                 # Next.js frontend
-│   ├── app/               # App router pages
-│   │   ├── api/           # API routes (proxies to backend)
-│   │   ├── chat/          # Chat interface
-│   │   ├── inventories/   # Inventory management
-│   │   └── settings/      # Application settings
-│   ├── components/        # Reusable React components
-│   ├── context/           # React context providers
-│   └── globals.css        # Global styles
-├── server/                # FastAPI backend
-│   ├── app/
-│   │   ├── api/routes/    # API endpoints
-│   │   ├── database/      # Database models and connection
-│   │   ├── rag/           # RAG pipeline
-│   │   └── services/      # LLM services
-│   ├── requirements.txt   # Python dependencies
-│   └── init_db.py         # Database initialization
-├── media/                 # Screenshots and demo videos
-│   ├── screenshots/       # Application screenshots
-│   └── videos/            # Demo videos
-└── README.md              # This file
+```mermaid
+flowchart LR
+    subgraph client [Next.js client]
+        UI[Chat UI] --- MT[Metrics timeline]
+    end
+    subgraph server [FastAPI]
+        CH[/api/chat<br/>SSE stream/]
+        SR[/api/sources/]
+        INV[/api/inventory/]
+        subgraph rag [Retrieval]
+            CK[chunking<br/>120-word windows, 30 overlap]
+            EM[embedder<br/>hashing / MiniLM / Ollama]
+            BM[BM25]
+            RRF[reciprocal rank fusion<br/>+ relevance flag]
+        end
+        REG[LLM registry<br/>openai · anthropic · mistral · ollama · lmstudio · echo]
+        DB[(SQLite inventory)]
+    end
+    UI -->|messages, rag config| CH
+    SR --> CK --> EM & BM
+    INV --> DB -->|fingerprint-triggered reindex| CK
+    CH --> RRF --> CH
+    EM & BM --> RRF
+    CH -->|numbered context + citations prompt| REG -->|tokens| CH -->|retrieval_start · retrieval_end · token · metrics| UI
 ```
 
-## Quick Start
+**Request flow.** The last user message is scored against every chunk twice, lexically (BM25 with stopword removal) and semantically (cosine over normalised embeddings). The two rankings are fused with RRF (`k=60`), capped at two chunks per source so one long document cannot crowd out the rest, and each hit is flagged `relevant` when it has any lexical overlap or a dense similarity of at least 0.30. Relevant hits are rendered as a numbered context block; the model is instructed to cite `[n]` and to say when the context does not contain the answer. If `rag_only` is set and nothing is relevant, the request short-circuits with an "I don't know" reply and no model call.
 
-### Prerequisites
+**Inventory as a source.** Rows in the inventory table are indexed as small documents. The index is rebuilt only when the table's fingerprint (row count, latest timestamp, total quantity) changes, so a question like "how many WR-2210 do we have" is answered from the same retriever as the documents rather than by pasting the whole table into every prompt.
 
-- Node.js 18+ and npm
-- Python 3.11+
-- Ollama (for local LLM models)
+**Embedders.** `EMBEDDING_BACKEND=hashing` (default) hashes word and character n-grams into a 1024-d vector: no model download, deterministic, good enough to run the tests and the CI gate. `sentence-transformers` (MiniLM) or `ollama` (nomic-embed-text) give real semantic similarity.
 
-### Installation
+**Streaming.** Each response is an SSE stream of typed events: `retrieval_start`, `retrieval_end` (with contexts, scores, ranks and timings), `token`, `stream_end`, and a final `metrics` envelope the client renders as a timeline.
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd queryflow
-   ```
+## Retrieval evaluation
 
-2. **Setup Backend**
-   ```bash
-   cd server
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-   pip install -r requirements.txt
-   python init_db.py  # Initialize database with sample data
-   ```
+`server/eval/` holds a six-document synthetic knowledge base (returns, shipping, warranty, payments, inventory FAQ, account security) and 28 questions: 25 answerable (one needs two documents), 3 deliberately unanswerable. All corpus content is synthetic and written for this evaluation.
 
-3. **Setup Frontend**
-   ```bash
-   cd ../client
-   npm install
-   ```
-
-### Running the Application
-
-1. **Start the Backend Server**
-   ```bash
-   cd server
-   source .venv/bin/activate
-   python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-   ```
-
-2. **Start the Frontend Development Server**
-   ```bash
-   cd client
-   npm run dev
-   ```
-
-3. **Access the Application**
-   - Frontend: http://localhost:3000
-   - Backend API: http://localhost:8000
-   - API Documentation: http://localhost:8000/docs
-
-### Default Credentials
-
-- **Username**: kiran
-- **Password**: jarvis
-
-## Configuration
-
-### Environment Variables
-
-Create a `.env.local` file in the client directory:
-
-```env
-NEXT_PUBLIC_SERVER_URL=http://localhost:8000
+```bash
+cd server
+python eval/run_eval.py                                   # hashing embedder
+python eval/run_eval.py --backend sentence-transformers   # MiniLM
+python eval/run_eval.py --backend sentence-transformers --judge ollama:llama3.1
 ```
 
-### LLM Configuration
+Results on this machine (Apple M5), from `server/eval/results.md`:
 
-- **Local Models**: Automatically detects available Ollama models
-- **Cloud Models**: Set `OPENAI_API_KEY` environment variable for OpenAI integration
-- **Default**: Application defaults to local Ollama models
+| embedder | mode | recall@1 | recall@3 | recall@5 | MRR | abstain on unanswerable | p50 latency |
+|---|---|---|---|---|---|---|---|
+| hashing | bm25 | 0.81 | 0.88 | 0.88 | 0.85 | 1.00 | 0.0 ms |
+| hashing | dense | 0.81 | 0.96 | 1.00 | 0.89 | 1.00 | 0.1 ms |
+| hashing | **hybrid** | 0.85 | 0.96 | 1.00 | 0.91 | 1.00 | 0.1 ms |
+| MiniLM | bm25 | 0.81 | 0.88 | 0.88 | 0.85 | 1.00 | 0.0 ms |
+| MiniLM | dense | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 7.9 ms |
+| MiniLM | **hybrid** | 0.88 | 1.00 | 1.00 | 0.94 | 1.00 | 10.4 ms |
 
-## Features in Detail
+What the numbers say:
 
-### Chat Interface
-- Real-time streaming responses
-- Markdown rendering for rich text
-- Conversation history with sidebar navigation
-- Toggle between direct LLM and knowledge base modes
-- Customizable agent prompts
+- **BM25 alone misses paraphrases.** "What instalment options do you offer?" shares no token with the passage about EMI, and "Does the guarantee cover dropping my phone in water?" never says "warranty". Those are the recall@3 misses.
+- **Dense MiniLM is perfect on this corpus**, and hybrid is slightly below it at rank 1 because BM25's votes occasionally promote a lexical near-miss. Hybrid is still the default: on real inventories the exact-identifier queries (SKUs, part numbers) are where dense models fail and BM25 is exact, and this corpus has only two such questions.
+- **Abstention is 1.00 in every mode** after stopword filtering. Before it, "what is the capital of Mongolia" matched every document containing "the", so the assistant never declined; that fix is the reason the BM25 rows read lower than an unfiltered run would.
+- The corpus is small (7 chunks). The harness is the reusable part; drop your own documents into `eval/corpus/` and questions into `eval/questions.jsonl`.
 
-### Inventory Management
-- Add, edit, delete inventory items
-- Search functionality
-- Tile-based display with categories
-- Price display in Indian Rupees (₹)
-- Integration with RAG for AI context
+### Generation quality
 
-### Settings
-- Model selection and configuration
-- Agent prompt management
-- System preferences
-- Data management options
+With `--judge ollama:llama3.1`, the harness makes the model answer each answerable question from the hybrid MiniLM retrieval, checks whether the expected fact appears, and asks the same model to judge whether every claim is supported by the context (26 questions, local llama3.1):
 
-## API Endpoints
+| expected fact present | judged faithful to context |
+|---|---|
+| 0.88 | 0.92 |
 
-### Authentication
-- `POST /api/auth/login` - User login
+The failures are more informative than the averages, and all three are visible in `server/eval/results.md`:
 
-### Chat
-- `POST /api/chat` - Send chat message with streaming response
+- **Vocabulary gap the retriever bridged but the model did not.** "What instalment options do you offer?" retrieved the payments passage, which says *EMI*. The model replied that the context has no information about instalments. Retrieval was right; the answerer did not connect the two terms.
+- **A reasoning slip the judge caught.** "Is there a discount for buying 100 of the same item?" The passage says orders over 50 units get 7 percent. The answer contained the right number but concluded "no". The keyword check passed; the faithfulness judge failed it. Both checks are needed.
+- **Multi-document questions.** The one question that needs two passages (refund method and courier time) got the first half right and declared the second "not specified" because the per-source cap surfaced only returns-policy chunks. Raising `top_k` or reranking would address it; the harness makes that a measurable change rather than a guess.
 
-### Models
-- `GET /api/models/ollama/check` - Check Ollama availability
-- `GET /api/models/ollama/list` - List available Ollama models
 
-### Inventory
-- `GET /api/inventory/` - List all inventory items
-- `POST /api/inventory/` - Create new inventory item
-- `GET /api/inventory/{id}` - Get specific inventory item
-- `PUT /api/inventory/{id}` - Update inventory item
-- `DELETE /api/inventory/{id}` - Delete inventory item
-- `GET /api/inventory/search/{query}` - Search inventory items
+CI fails the build if hybrid recall@3 with the hashing embedder drops below 0.90.
 
-## Development
+## Quick start
 
-### Adding New Features
+Prerequisites: Python 3.11+, Node 18+, and Ollama if you want local models.
 
-1. **Backend**: Add routes in `server/app/api/routes/`
-2. **Frontend**: Create components in `client/components/` and pages in `client/app/`
-3. **Database**: Update models in `server/app/database/models.py`
+```bash
+# backend
+cd server
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt            # add -r requirements-embeddings.txt for MiniLM
+cp .env.example .env                       # optional: provider keys, embedding backend, login
+python init_db.py                          # sample inventory
+uvicorn app.main:app --reload --port 8000
 
-### Code Style
+# client
+cd ../client
+npm install
+NEXT_PUBLIC_SERVER_URL=http://localhost:8000 npm run dev
+```
 
-- **Frontend**: TypeScript with strict mode, Tailwind CSS for styling
-- **Backend**: Python with type hints, FastAPI for API design
-- **Database**: SQLAlchemy ORM with SQLite
+Or everything at once:
 
-## Troubleshooting
+```bash
+docker compose up --build       # client on :3000, API on :8000, docs on :8000/docs
+```
 
-### Common Issues
+Default login is `kiran` / `jarvis`; set `QUERYFLOW_USERNAME`, `QUERYFLOW_PASSWORD` and `QUERYFLOW_JWT_SECRET` before exposing the API.
 
-1. **Port Already in Use**
-   ```bash
-   # Kill processes on port 3000
-   fuser -k 3000/tcp
-   # Or use different port
-   npm run dev -- -p 3010
-   ```
+## Using the API
 
-2. **Ollama Not Running**
-   - Ensure Ollama is installed and running
-   - Check if models are available: `ollama list`
+```bash
+# add a source
+curl -X POST localhost:8000/api/sources -H 'content-type: application/json' \
+  -d '{"title": "Returns policy", "content": "Items can be returned within 30 days..."}'
 
-3. **Database Errors**
-   - Run `python init_db.py` to reinitialize the database
-   - Check SQLite file permissions
+# chat with retrieval, streamed
+curl -N -X POST localhost:8000/api/chat -H 'content-type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "how long do I have to return something?"}],
+       "model": "ollama:llama3.1", "rag": {"enabled": true, "top_k": 5}, "rag_only": true}'
+```
 
-4. **Module Not Found Errors**
-   - Reinstall dependencies: `pip install -r requirements.txt`
-   - Clear Next.js cache: `rm -rf .next`
+The `retrieval_end` event carries each context's `score`, `relevant` flag and, under `metadata`, its BM25 and dense scores and ranks, so a client can show why a passage was chosen.
 
-## Contributing
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/auth/login` | JWT login |
+| `POST /api/chat` | streaming chat with optional retrieval |
+| `GET/POST/DELETE /api/sources` | manage documents |
+| `GET/POST/PUT/DELETE /api/inventory` | inventory CRUD, plus `/search/{query}` |
+| `GET /api/models/*` | list configured and Ollama models |
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
+## Tests
 
-## License
+```bash
+cd server && pytest -q      # 17 tests: chunking, BM25, embedder, hybrid store, chat route via TestClient
+```
 
-This project is licensed under the MIT License.
+The chat-route tests drive the real SSE endpoint with the built-in echo model, so the retrieval → prompt → stream path is covered without a network.
 
-## Support
+## Project structure
 
-For issues and questions, please create an issue in the repository.
+```
+server/
+├── app/
+│   ├── api/routes/        auth, chat (SSE), sources, inventory, models
+│   ├── rag/               chunking, bm25, embeddings, inventory_index, pipeline
+│   │   └── store/         hybrid_store: BM25 + dense + RRF
+│   ├── services/llm/      one client per provider + registry
+│   ├── database/          SQLAlchemy models (SQLite)
+│   ├── core/              settings, dependency wiring
+│   └── utils/             SSE formatting, timing
+├── eval/                  corpus/, questions.jsonl, run_eval.py, results.md
+├── tests/
+└── Dockerfile
+client/                    Next.js 14 + Tailwind: chat, inventory, settings, metrics timeline
+docker-compose.yml
+.github/workflows/ci.yml   ruff, pytest, retrieval gate, client build, docker build
+```
+
+## Limitations and next steps
+
+- The index is in-memory and rebuilt on every write; fine for thousands of chunks, not millions. A pgvector or Qdrant backend would slot in behind the same `HybridDocStore` interface.
+- No reranker. A cross-encoder over the fused top-20 is the obvious next quality step and the harness will show whether it pays for its latency.
+- The judge uses the same model that answers; an independent judge model would reduce self-preference bias.
+- Single-user auth and SQLite are deliberate: this is a reference implementation of the retrieval and evaluation loop, not a multi-tenant product.
